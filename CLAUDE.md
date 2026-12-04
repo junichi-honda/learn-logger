@@ -52,5 +52,5 @@ slack trigger create --trigger-def triggers/learn_logger_trigger.ts
 
 - `constants.ts`: CallbackId, ActionId, MenuAction の定数定義
 - `datetime.ts`: JST日付取得、経過率計算、プログレスバーレンダリング。日付はすべて `YYYY-MM-DD` 文字列 + `+09:00` で JST 処理
-- `progress_chart.ts`: 週ごとの「経過時間(%)」「全体進捗(%)」の計算と data_visualization block の生成（純粋関数）
+- `progress_chart.ts`: 週ごとの経過時間・全体進捗（凡例は Elapsed(%) / Progress(%)）の計算と data_visualization block の生成（純粋関数）
 - `progress_history.ts`: 進捗の保存（Progress 上書き + ProgressHistory 追記）、履歴の削除、グラフ付き投稿

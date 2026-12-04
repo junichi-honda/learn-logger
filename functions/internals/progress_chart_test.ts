@@ -176,8 +176,8 @@ Deno.test("buildProgressChartBlock: 2本の線、すべての点に値がある"
   assertEquals(block.type, "data_visualization");
   assertEquals(block.chart.type, "line");
   assertEquals(block.chart.series.map((s) => s.name), [
-    "経過時間(%)",
-    "全体進捗(%)",
+    "Elapsed(%)",
+    "Progress(%)",
   ]);
   assertEquals(block.chart.series[1].data, [
     { label: "9/12", value: 10 },

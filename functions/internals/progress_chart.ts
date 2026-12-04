@@ -1,12 +1,13 @@
 import { round1 } from "./datetime.ts";
 
-// 週ごとの「経過時間(%)」と「全体進捗(%)」の折れ線グラフ（Block Kit の data_visualization block）。
+// 週ごとの経過時間と全体進捗の折れ線グラフ（凡例は Elapsed(%) / Progress(%)）（Block Kit の data_visualization block）。
 // Slack API に依存しない純粋関数だけを置く。
 //
 // data_visualization block の制約:
 // - 1系列 1〜20点まで / 系列名は20文字まで / タイトルは50文字まで
 // - 値は数値のみ（null を入れると invalid_blocks）。各系列はすべてのカテゴリの点を持つ必要がある
 // - 線の色・線種は指定できない（色は Slack が自動で決める）
+// - 系列名（凡例）はスマホアプリで一部の漢字が表示されない（例: 「全体進捗」→「体 捗」）ため英字にする
 
 export const MAX_CHART_POINTS = 20;
 
@@ -149,11 +150,11 @@ export function buildProgressChartBlock(series: WeeklySeries) {
       type: "line",
       series: [
         {
-          name: "経過時間(%)",
+          name: "Elapsed(%)",
           data: toData(series.elapsed),
         },
         {
-          name: "全体進捗(%)",
+          name: "Progress(%)",
           data: toData(series.progress),
         },
       ],
