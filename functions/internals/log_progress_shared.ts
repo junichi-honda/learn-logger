@@ -585,7 +585,7 @@ async function summarizeLogProgress(
   };
 }
 
-/** 記録のサマリー（文字）の下に、週ごとの折れ線と科目ごとの棒グラフを添えてチャンネルに投稿する */
+/** 記録のサマリー（文字）の下に、科目ごとの棒グラフと週ごとの折れ線を添えてチャンネルに投稿する */
 export async function postLogProgressSummary(
   metadata: LogProgressMeta,
   // deno-lint-ignore no-explicit-any
@@ -602,5 +602,5 @@ export async function postLogProgressSummary(
     subjects: metadata.all_subjects,
   });
   const bars = buildSubjectBarBlock(summary.subjects, summary.elapsedRate);
-  await postWithChart(client, metadata.channel, summary.text, [weekly, bars]);
+  await postWithChart(client, metadata.channel, summary.text, [bars, weekly]);
 }

@@ -1252,7 +1252,7 @@ export default SlackFunction(def, async ({ inputs, client }) => {
         }\n` +
         `\u5DEE\u5206: ${diffStr}`;
 
-      // 文字の下に、週ごとの折れ線（進行中の学期だけ）と科目ごとの棒グラフを添える
+      // 文字の下に、科目ごとの棒グラフと週ごとの折れ線（進行中の学期だけ）を添える
       const chart = semesterValue.status === "active"
         ? await buildWeeklyChart(client, {
           userId: body.user.id,
@@ -1266,7 +1266,7 @@ export default SlackFunction(def, async ({ inputs, client }) => {
         })
         : null;
       const bars = buildSubjectBarBlock(enriched, elapsedRate);
-      await postWithChart(client, body.user.id, msg, [chart, bars]);
+      await postWithChart(client, body.user.id, msg, [bars, chart]);
       await completeQuietly(client, body.function_data.execution_id);
       return { response_action: "clear" as const };
     },
