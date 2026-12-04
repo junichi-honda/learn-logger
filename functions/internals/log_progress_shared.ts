@@ -1,6 +1,7 @@
 import ProgressDatastore from "../../datastores/progress_datastore.ts";
 import { ActionId, CallbackId } from "./constants.ts";
 import { calcElapsedRate, getJstToday, renderBar, round1 } from "./datetime.ts";
+import { buildSubjectBarBlock } from "./progress_chart.ts";
 import {
   buildWeeklyChart,
   postWithChart,
@@ -499,6 +500,21 @@ export async function buildLogProgressSummary(
   // deno-lint-ignore no-explicit-any
   client: any,
 ): Promise<string | null> {
+  return (await summarizeLogProgress(metadata, client))?.text ?? null;
+}
+
+/** サマリーの文字と、棒グラフ用の全科目の進捗・経過時間 */
+async function summarizeLogProgress(
+  metadata: LogProgressMeta,
+  // deno-lint-ignore no-explicit-any
+  client: any,
+): Promise<
+  {
+    text: string;
+    elapsedRate: number;
+    subjects: Array<{ subject_name: string; progress_pct: number }>;
+  } | null
+> {
   const { logged_subjects, all_subjects } = metadata;
   if (logged_subjects.length === 0) return null;
 
@@ -550,7 +566,7 @@ export async function buildLogProgressSummary(
     ? `${diff}% \u26A0\uFE0F \u9045\u308C\u3066\u3044\u307E\u3059`
     : `\u00B10% \u2705 \u4E88\u5B9A\u901A\u308A\u3067\u3059`;
 
-  return (
+  const text =
     `\u2705 ${logged_subjects.length}\u79D1\u76EE\u306E\u9032\u6357\u3092\u8A18\u9332\u3057\u307E\u3057\u305F\uFF08${today}\uFF09\n` +
     `\uD83D\uDCC5 ${metadata.semester_year}\u5E74 ${metadata.semester_season}\u5B66\u671F\uFF08${metadata.semester_start} \u301C ${metadata.semester_end}\uFF09\n\n` +
     `${subjectLines}\n\n` +
@@ -558,25 +574,33 @@ export async function buildLogProgressSummary(
       renderBar(weightedProgress)
     }\n` +
     `\u7D4C\u904E\u6642\u9593: ${elapsedRate}% ${renderBar(elapsedRate)}\n` +
-    `\u5DEE\u5206: ${diffStr}`
-  );
+    `\u5DEE\u5206: ${diffStr}`;
+  return {
+    text,
+    elapsedRate,
+    subjects: all_subjects.map((s) => ({
+      subject_name: s.subject_name,
+      progress_pct: progressMap.get(s.subject_id) ?? 0,
+    })),
+  };
 }
 
-/** 記録のサマリー（文字）の下に週ごとのグラフを添えてチャンネルに投稿する */
+/** 記録のサマリー（文字）の下に、週ごとの折れ線と科目ごとの棒グラフを添えてチャンネルに投稿する */
 export async function postLogProgressSummary(
   metadata: LogProgressMeta,
   // deno-lint-ignore no-explicit-any
   client: any,
   userId: string,
 ): Promise<void> {
-  const msg = await buildLogProgressSummary(metadata, client);
-  if (!msg) return;
-  const chart = await buildWeeklyChart(client, {
+  const summary = await summarizeLogProgress(metadata, client);
+  if (!summary) return;
+  const weekly = await buildWeeklyChart(client, {
     userId,
     semesterId: metadata.semester_id,
     semesterStart: metadata.semester_start,
     semesterEnd: metadata.semester_end,
     subjects: metadata.all_subjects,
   });
-  await postWithChart(client, metadata.channel, msg, chart);
+  const bars = buildSubjectBarBlock(summary.subjects, summary.elapsedRate);
+  await postWithChart(client, metadata.channel, summary.text, [weekly, bars]);
 }

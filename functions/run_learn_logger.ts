@@ -18,6 +18,7 @@ import {
   type LogProgressMeta,
   postLogProgressSummary,
 } from "./internals/log_progress_shared.ts";
+import { buildSubjectBarBlock } from "./internals/progress_chart.ts";
 import {
   buildWeeklyChart,
   deleteProgressHistory,
@@ -1251,7 +1252,7 @@ export default SlackFunction(def, async ({ inputs, client }) => {
         }\n` +
         `\u5DEE\u5206: ${diffStr}`;
 
-      // 進行中の学期だけ、文字の下に週ごとのグラフを添える
+      // 文字の下に、週ごとの折れ線（進行中の学期だけ）と科目ごとの棒グラフを添える
       const chart = semesterValue.status === "active"
         ? await buildWeeklyChart(client, {
           userId: body.user.id,
@@ -1264,7 +1265,8 @@ export default SlackFunction(def, async ({ inputs, client }) => {
           })),
         })
         : null;
-      await postWithChart(client, body.user.id, msg, chart);
+      const bars = buildSubjectBarBlock(enriched, elapsedRate);
+      await postWithChart(client, body.user.id, msg, [chart, bars]);
       await completeQuietly(client, body.function_data.execution_id);
       return { response_action: "clear" as const };
     },

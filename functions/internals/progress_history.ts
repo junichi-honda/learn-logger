@@ -221,20 +221,23 @@ export function textSections(text: string, max = 3000) {
 }
 
 /**
- * 文字の表示の下にグラフを添えて投稿する。グラフがなければ文字だけ。
+ * 文字の表示の下にグラフ（最大2つ）を添えて投稿する。グラフがなければ文字だけ。
  * グラフ付きの投稿が拒否されたときは、文字だけで送り直す。
  */
 export async function postWithChart(
   client: Client,
   channel: string,
   text: string,
-  chart: Record<string, unknown> | null,
+  charts: Array<Record<string, unknown> | null>,
 ): Promise<void> {
-  if (chart) {
+  // data_visualization block は1メッセージ2つまで
+  const blocks = charts.filter((c): c is Record<string, unknown> => !!c)
+    .slice(0, 2);
+  if (blocks.length) {
     const res = await client.chat.postMessage({
       channel,
       text,
-      blocks: [...textSections(text), chart],
+      blocks: [...textSections(text), ...blocks],
     });
     if (res.ok) return;
     console.error(
