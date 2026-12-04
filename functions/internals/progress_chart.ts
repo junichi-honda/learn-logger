@@ -165,3 +165,60 @@ export function buildProgressChartBlock(series: WeeklySeries) {
     },
   };
 }
+
+// ----- 科目ごとの進捗（棒グラフ） -----
+//
+// data_visualization block の棒グラフは縦棒だけで、基準線・棒ごとの色は指定できない。
+// そのため学期の経過時間は「経過時間」という棒を1本加えて示し、色はすべて同じ。
+
+export const ELAPSED_BAR_LABEL = "経過時間";
+const MAX_LABEL = 20;
+
+/** カテゴリ名（20文字まで・重複なし・「経過時間」と衝突しない）にする */
+export function uniqueLabels(names: string[]): string[] {
+  const used = new Set<string>([ELAPSED_BAR_LABEL]);
+  return names.map((raw) => {
+    const base = (raw.trim() || "?").slice(0, MAX_LABEL);
+    let label = base;
+    for (let n = 2; used.has(label); n++) {
+      const suffix = `(${n})`;
+      label = base.slice(0, MAX_LABEL - suffix.length) + suffix;
+    }
+    used.add(label);
+    return label;
+  });
+}
+
+/**
+ * 1科目1本の今の進捗(%)と、経過時間(%)の棒を並べる。
+ * 1系列20点までなので、科目は先頭から19件まで。科目がなければ null
+ */
+export function buildSubjectBarBlock(
+  subjects: Array<{ subject_name: string; progress_pct: number }>,
+  elapsedRate: number,
+) {
+  if (subjects.length === 0) return null;
+  const shown = subjects.slice(0, MAX_CHART_POINTS - 1);
+  const labels = [
+    ELAPSED_BAR_LABEL,
+    ...uniqueLabels(shown.map((s) => s.subject_name)),
+  ];
+  const values = [elapsedRate, ...shown.map((s) => s.progress_pct)];
+  return {
+    type: "data_visualization",
+    title: "科目ごとの進捗（%）",
+    chart: {
+      type: "bar",
+      series: [
+        {
+          name: "Progress(%)",
+          data: labels.map((label, i) => ({ label, value: values[i] })),
+        },
+      ],
+      axis_config: {
+        categories: labels,
+        y_label: "%",
+      },
+    },
+  };
+}

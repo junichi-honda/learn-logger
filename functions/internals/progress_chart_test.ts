@@ -2,12 +2,15 @@ import { assertEquals } from "@std/assert";
 import {
   addDays,
   buildProgressChartBlock,
+  buildSubjectBarBlock,
   buildWeeklySeries,
+  ELAPSED_BAR_LABEL,
   elapsedRateAt,
   historyStartDate,
   jstDateOf,
   MAX_CHART_POINTS,
   type ProgressRecord,
+  uniqueLabels,
   weightedProgressAt,
 } from "./progress_chart.ts";
 
@@ -184,4 +187,51 @@ Deno.test("buildProgressChartBlock: 2本の線、すべての点に値がある"
     { label: "9/19", value: 12.5 },
   ]);
   assertEquals(block.chart.axis_config.categories, ["9/12", "9/19"]);
+});
+
+// ----- 科目ごとの棒グラフ -----
+
+Deno.test("buildSubjectBarBlock: 経過時間の棒と1科目1本の棒", () => {
+  const block = buildSubjectBarBlock([
+    { subject_name: "統計学", progress_pct: 40 },
+    { subject_name: "英語", progress_pct: 75.5 },
+  ], 64.2)!;
+  assertEquals(block.type, "data_visualization");
+  assertEquals(block.chart.type, "bar");
+  assertEquals(block.chart.series.length, 1);
+  assertEquals(block.chart.axis_config.categories, [
+    "経過時間",
+    "統計学",
+    "英語",
+  ]);
+  assertEquals(block.chart.series[0].data, [
+    { label: "経過時間", value: 64.2 },
+    { label: "統計学", value: 40 },
+    { label: "英語", value: 75.5 },
+  ]);
+});
+
+Deno.test("buildSubjectBarBlock: 科目がなければ null", () => {
+  assertEquals(buildSubjectBarBlock([], 50), null);
+});
+
+Deno.test("buildSubjectBarBlock: 経過時間を含めて20本まで", () => {
+  const subjects = Array.from({ length: 25 }, (_, i) => ({
+    subject_name: `科目${i + 1}`,
+    progress_pct: i,
+  }));
+  const block = buildSubjectBarBlock(subjects, 10)!;
+  assertEquals(block.chart.axis_config.categories.length, MAX_CHART_POINTS);
+  assertEquals(block.chart.series[0].data.length, MAX_CHART_POINTS);
+  assertEquals(block.chart.axis_config.categories.at(-1), "科目19");
+});
+
+Deno.test("uniqueLabels: 20文字に切り、重複と「経過時間」には番号を付ける", () => {
+  const long = "あ".repeat(25);
+  assertEquals(uniqueLabels([long, long, ELAPSED_BAR_LABEL, "英語"]), [
+    "あ".repeat(20),
+    "あ".repeat(17) + "(2)",
+    "経過時間(2)",
+    "英語",
+  ]);
 });
