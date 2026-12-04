@@ -3,12 +3,12 @@ import SubjectsDatastore from "../datastores/subjects_datastore.ts";
 import { ActionId, CallbackId } from "./internals/constants.ts";
 import { completeQuietly, fetchActiveSemester } from "./internals/helpers.ts";
 import {
-  buildLogProgressSummary,
   buildLogProgressView,
   handleLogProgressAndFinish,
   handleLogProgressSubmission,
   handleSubjectSelectChange,
   type LogProgressMeta,
+  postLogProgressSummary,
 } from "./internals/log_progress_shared.ts";
 
 export const def = DefineFunction({
@@ -119,13 +119,11 @@ export default SlackFunction(def, async ({ inputs, client }) => {
     async ({ view, body, client }) => {
       const meta = JSON.parse(view.private_metadata!);
       if (meta.logged_subjects && !meta.finished) {
-        const msg = await buildLogProgressSummary(
+        await postLogProgressSummary(
           meta as LogProgressMeta,
           client,
+          body.user.id,
         );
-        if (msg) {
-          await client.chat.postMessage({ channel: meta.channel, text: msg });
-        }
       }
       await completeQuietly(client, body.function_data.execution_id);
     },

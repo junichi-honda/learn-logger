@@ -39,15 +39,18 @@ slack trigger create --trigger-def triggers/learn_logger_trigger.ts
 
 ### Datastores
 
-3つのデータストア。すべて `user_id` でフィルタし、`semester_id` でリレーションする。
+4つのデータストア。すべて `user_id` でフィルタし、`semester_id` でリレーションする。
 
 | Datastore | Primary Key | 用途 |
 |-----------|------------|------|
 | Semesters | semester_id | 学期情報（年度、学期、期間、status: active/closed） |
 | Subjects | subject_id | 科目情報（科目名、単位数、semester_id で紐付け） |
 | Progress | subject_id | 進捗率（subject_id が PK なので科目あたり1レコード、上書き更新） |
+| ProgressHistory | history_id | 進捗の記録履歴（記録のたびに1行追加。週ごとのグラフに使う。baseline=true は履歴開始前の値を写した行） |
 
 ### ユーティリティ (`functions/internals/`)
 
 - `constants.ts`: CallbackId, ActionId, MenuAction の定数定義
 - `datetime.ts`: JST日付取得、経過率計算、プログレスバーレンダリング。日付はすべて `YYYY-MM-DD` 文字列 + `+09:00` で JST 処理
+- `progress_chart.ts`: 週ごとの「経過時間(%)」「全体進捗(%)」の計算と data_visualization block の生成（純粋関数）
+- `progress_history.ts`: 進捗の保存（Progress 上書き + ProgressHistory 追記）、履歴の削除、グラフ付き投稿

@@ -1,6 +1,11 @@
 import ProgressDatastore from "../../datastores/progress_datastore.ts";
 import { ActionId, CallbackId } from "./constants.ts";
 import { calcElapsedRate, getJstToday, renderBar, round1 } from "./datetime.ts";
+import {
+  buildWeeklyChart,
+  postWithChart,
+  saveProgress,
+} from "./progress_history.ts";
 
 // ----- Types -----
 
@@ -263,14 +268,11 @@ export async function handleLogProgressSubmission(
     state.values[progressBlockId(metadata)].progress_input.value,
   );
 
-  const putRes = await client.apps.datastore.put({
-    datastore: ProgressDatastore.definition.name,
-    item: {
-      subject_id: subjectValue.subject_id,
-      user_id: userId,
-      progress_pct: progressPct,
-      updated_at: new Date().toISOString(),
-    },
+  const putRes = await saveProgress(client, {
+    subject_id: subjectValue.subject_id,
+    semester_id: metadata.semester_id,
+    user_id: userId,
+    progress_pct: progressPct,
   });
 
   if (!putRes.ok) {
@@ -394,14 +396,11 @@ export async function handleLogProgressAndFinish(
   );
   const progressPct = Number(progressBlock.progress_input.value);
 
-  const putRes = await client.apps.datastore.put({
-    datastore: ProgressDatastore.definition.name,
-    item: {
-      subject_id: subjectValue.subject_id,
-      user_id: userId,
-      progress_pct: progressPct,
-      updated_at: new Date().toISOString(),
-    },
+  const putRes = await saveProgress(client, {
+    subject_id: subjectValue.subject_id,
+    semester_id: metadata.semester_id,
+    user_id: userId,
+    progress_pct: progressPct,
   });
 
   if (!putRes.ok) return;
@@ -414,10 +413,7 @@ export async function handleLogProgressAndFinish(
   });
   metadata.finished = true;
 
-  const msg = await buildLogProgressSummary(metadata, client);
-  if (msg) {
-    await client.chat.postMessage({ channel: metadata.channel, text: msg });
-  }
+  await postLogProgressSummary(metadata, client, userId);
 
   const includeHome = viewOptions?.includeHomeButton ?? true;
   const doneBlocks: Record<string, unknown>[] = [];
@@ -564,4 +560,23 @@ export async function buildLogProgressSummary(
     `\u7D4C\u904E\u6642\u9593: ${elapsedRate}% ${renderBar(elapsedRate)}\n` +
     `\u5DEE\u5206: ${diffStr}`
   );
+}
+
+/** 記録のサマリー（文字）の下に週ごとのグラフを添えてチャンネルに投稿する */
+export async function postLogProgressSummary(
+  metadata: LogProgressMeta,
+  // deno-lint-ignore no-explicit-any
+  client: any,
+  userId: string,
+): Promise<void> {
+  const msg = await buildLogProgressSummary(metadata, client);
+  if (!msg) return;
+  const chart = await buildWeeklyChart(client, {
+    userId,
+    semesterId: metadata.semester_id,
+    semesterStart: metadata.semester_start,
+    semesterEnd: metadata.semester_end,
+    subjects: metadata.all_subjects,
+  });
+  await postWithChart(client, metadata.channel, msg, chart);
 }

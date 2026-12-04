@@ -1,0 +1,166 @@
+import { round1 } from "./datetime.ts";
+
+// 週ごとの「経過時間(%)」と「全体進捗(%)」の折れ線グラフ（Block Kit の data_visualization block）。
+// Slack API に依存しない純粋関数だけを置く。
+//
+// data_visualization block の制約:
+// - 1系列 1〜20点まで / 系列名は20文字まで / タイトルは50文字まで
+// - 値は数値のみ（null を入れると invalid_blocks）。各系列はすべてのカテゴリの点を持つ必要がある
+// - 線の色・線種は指定できない（色は Slack が自動で決める）
+
+export const MAX_CHART_POINTS = 20;
+
+export interface ProgressRecord {
+  subject_id: string;
+  progress_pct: number;
+  /** ISO 8601 */
+  recorded_at: string;
+  /** 履歴を取り始める前の値を写した行 */
+  baseline?: boolean;
+}
+
+export interface WeeklySeries {
+  /** 週の開始日（M/D） */
+  categories: string[];
+  elapsed: number[];
+  progress: number[];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** ISO 8601 の日時を JST の日付（YYYY-MM-DD）にする */
+export function jstDateOf(iso: string): string {
+  const t = new Date(iso).getTime() + 9 * 60 * 60 * 1000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+function toUtcMs(date: string): number {
+  return Date.UTC(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)) - 1,
+    Number(date.slice(8, 10)),
+  );
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(toUtcMs(date) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);
+}
+
+/** asOf（YYYY-MM-DD）時点の経過率。calcElapsedRate と同じ式 */
+export function elapsedRateAt(
+  semStart: string,
+  semEnd: string,
+  asOf: string,
+): number {
+  const total = daysBetween(semStart, semEnd);
+  if (total <= 0) return 100;
+  const elapsed = Math.max(0, daysBetween(semStart, asOf));
+  return round1(Math.min(100, (elapsed / total) * 100));
+}
+
+/** asOf 時点の全体進捗（単位数で重み付け）。記録のない科目は 0% として数える */
+export function weightedProgressAt(
+  subjects: Array<{ subject_id: string; credits: number }>,
+  records: ProgressRecord[],
+  asOf: string,
+): number {
+  const totalCredits = subjects.reduce((sum, s) => sum + s.credits, 0);
+  if (totalCredits <= 0) return 0;
+  const latest = new Map<string, ProgressRecord>();
+  for (const r of records) {
+    if (jstDateOf(r.recorded_at) > asOf) continue;
+    const cur = latest.get(r.subject_id);
+    if (!cur || r.recorded_at >= cur.recorded_at) latest.set(r.subject_id, r);
+  }
+  const sum = subjects.reduce(
+    (acc, s) => acc + s.credits * (latest.get(s.subject_id)?.progress_pct ?? 0),
+    0,
+  );
+  return round1(sum / totalCredits);
+}
+
+/** 履歴を取り始めた日（JST）。baseline の行は数えない。履歴がなければ null */
+export function historyStartDate(records: ProgressRecord[]): string | null {
+  const dates = records.filter((r) => !r.baseline).map((r) =>
+    jstDateOf(r.recorded_at)
+  );
+  return dates.length ? dates.sort()[0] : null;
+}
+
+function monthDay(date: string): string {
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+}
+
+/**
+ * 学期開始日から7日ごとの週について、その週の終わり（今週は今日）時点の値を並べる。
+ * - 履歴を取り始めた週より前は描かない
+ * - 記録のない週は、直前までの最新の記録がそのまま使われる（前の週の値で埋まる）
+ * - 20週を超えるときは、今週を残して等間隔に間引く
+ * 描ける週がなければ null
+ */
+export function buildWeeklySeries(params: {
+  semesterStart: string;
+  semesterEnd: string;
+  today: string;
+  subjects: Array<{ subject_id: string; credits: number }>;
+  records: ProgressRecord[];
+  historyStart: string | null;
+}): WeeklySeries | null {
+  const { semesterStart, semesterEnd, today, subjects, records } = params;
+  if (!params.historyStart || !semesterStart || !semesterEnd) return null;
+  const lastDay = today < semesterEnd ? today : semesterEnd;
+  if (lastDay < semesterStart) return null;
+
+  const weeks: Array<{ start: string; asOf: string }> = [];
+  for (
+    let ws = semesterStart;
+    ws <= lastDay;
+    ws = addDays(ws, 7)
+  ) {
+    const weekEnd = addDays(ws, 6);
+    if (weekEnd < params.historyStart) continue;
+    weeks.push({ start: ws, asOf: weekEnd < lastDay ? weekEnd : lastDay });
+  }
+  if (weeks.length === 0) return null;
+
+  const step = Math.ceil(weeks.length / MAX_CHART_POINTS);
+  const picked = weeks.filter((_, i) => (weeks.length - 1 - i) % step === 0);
+
+  return {
+    categories: picked.map((w) => monthDay(w.start)),
+    elapsed: picked.map((w) =>
+      elapsedRateAt(semesterStart, semesterEnd, w.asOf)
+    ),
+    progress: picked.map((w) => weightedProgressAt(subjects, records, w.asOf)),
+  };
+}
+
+export function buildProgressChartBlock(series: WeeklySeries) {
+  const toData = (values: number[]) =>
+    values.map((value, i) => ({ label: series.categories[i], value }));
+  return {
+    type: "data_visualization",
+    title: "週ごとの進捗（%）",
+    chart: {
+      type: "line",
+      series: [
+        {
+          name: "経過時間(%)",
+          data: toData(series.elapsed),
+        },
+        {
+          name: "全体進捗(%)",
+          data: toData(series.progress),
+        },
+      ],
+      axis_config: {
+        categories: series.categories,
+        y_label: "%",
+      },
+    },
+  };
+}

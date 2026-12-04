@@ -11,13 +11,18 @@ import {
 } from "./internals/datetime.ts";
 import { completeQuietly, fetchActiveSemester } from "./internals/helpers.ts";
 import {
-  buildLogProgressSummary,
   buildLogProgressView,
   handleLogProgressAndFinish,
   handleLogProgressSubmission,
   handleSubjectSelectChange,
   type LogProgressMeta,
+  postLogProgressSummary,
 } from "./internals/log_progress_shared.ts";
+import {
+  buildWeeklyChart,
+  deleteProgressHistory,
+  postWithChart,
+} from "./internals/progress_history.ts";
 
 // ----- Types -----
 
@@ -1089,6 +1094,11 @@ export default SlackFunction(def, async ({ inputs, client }) => {
           datastore: ProgressDatastore.definition.name,
           id: target.subject_id,
         });
+        try {
+          await deleteProgressHistory(client, target.subject_id);
+        } catch (e) {
+          console.error("ProgressHistory の削除に失敗", e);
+        }
 
         await client.chat.postMessage({
           channel: body.user.id,
@@ -1138,13 +1148,7 @@ export default SlackFunction(def, async ({ inputs, client }) => {
     async ({ view, body, client }) => {
       const metadata: LogProgressMeta = JSON.parse(view.private_metadata!);
       if (!metadata.finished) {
-        const msg = await buildLogProgressSummary(metadata, client);
-        if (msg) {
-          await client.chat.postMessage({
-            channel: metadata.channel,
-            text: msg,
-          });
-        }
+        await postLogProgressSummary(metadata, client, body.user.id);
       }
       await completeQuietly(client, body.function_data.execution_id);
     },
@@ -1247,7 +1251,20 @@ export default SlackFunction(def, async ({ inputs, client }) => {
         }\n` +
         `\u5DEE\u5206: ${diffStr}`;
 
-      await client.chat.postMessage({ channel: body.user.id, text: msg });
+      // 進行中の学期だけ、文字の下に週ごとのグラフを添える
+      const chart = semesterValue.status === "active"
+        ? await buildWeeklyChart(client, {
+          userId: body.user.id,
+          semesterId: semesterValue.semester_id,
+          semesterStart: semesterValue.start_date,
+          semesterEnd: semesterValue.end_date,
+          subjects: subjects.map((s: Record<string, unknown>) => ({
+            subject_id: s.subject_id as string,
+            credits: s.credits as number,
+          })),
+        })
+        : null;
+      await postWithChart(client, body.user.id, msg, chart);
       await completeQuietly(client, body.function_data.execution_id);
       return { response_action: "clear" as const };
     },

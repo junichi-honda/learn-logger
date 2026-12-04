@@ -4,6 +4,7 @@ import LogProgressWorkflow from "./workflows/log_progress.ts";
 import SemestersDatastore from "./datastores/semesters_datastore.ts";
 import SubjectsDatastore from "./datastores/subjects_datastore.ts";
 import ProgressDatastore from "./datastores/progress_datastore.ts";
+import ProgressHistoryDatastore from "./datastores/progress_history_datastore.ts";
 
 export default Manifest({
   name: "learn logger",
@@ -16,6 +17,7 @@ export default Manifest({
     SemestersDatastore,
     SubjectsDatastore,
     ProgressDatastore,
+    ProgressHistoryDatastore,
   ],
   botScopes: [
     "commands",
