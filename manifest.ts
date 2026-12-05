@@ -10,7 +10,7 @@ export default Manifest({
   name: "learn logger",
   displayName: "learn logger",
   description: "learn logger",
-  icon: "assets/default_new_app_icon.png",
+  icon: "assets/icon.png",
   workflows: [LearnLoggerWorkflow, LogProgressWorkflow],
   outgoingDomains: [],
   datastores: [
